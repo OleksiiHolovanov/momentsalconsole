@@ -290,3 +290,4 @@ $('#account-switch').onchange=e=>{const account=sessions.get(e.target.value);if(
 $('#logout').onclick=()=>{if(currentAccount)removeAccount(currentAccount.id)};
 wireCharts($('#chart'));wireCharts($('#sites'));
 bootstrap();
+

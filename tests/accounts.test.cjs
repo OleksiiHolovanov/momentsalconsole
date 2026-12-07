@@ -160,3 +160,4 @@ test('date entry uses explicit English ISO format and rejects invalid calendar d
 test('Google API errors use English summaries rather than localized external text',()=>{
  const h=harness();assert.match(h.run("googleApiError(403,{message:'Zugriff verweigert'})"),/denied access/);assert.match(h.run("googleApiError(429,{})"),/request limit/);assert.match(h.run("googleApiError(403,{status:'SERVICE_DISABLED'})"),/API is disabled/);
 });
+

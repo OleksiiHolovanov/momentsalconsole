@@ -7,3 +7,4 @@ for(const file of ['app.js','style.css','config.js']){
 }
 html=html.replace(/MomentalConsole <span>/,'MomentalConsole · r3 <span>');
 fs.writeFileSync('index.html',html);
+

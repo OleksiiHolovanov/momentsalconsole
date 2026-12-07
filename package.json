@@ -7,3 +7,4 @@
     "version-assets": "node scripts/version-assets.cjs"
   }
 }
+

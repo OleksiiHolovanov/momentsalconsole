@@ -145,3 +145,18 @@ test('one-time JSON file import replaces groups through the UI and persists on r
  await h.run('importGroupCatalog()');assert.equal(h.run("groups[0].name"),'France');assert.equal(h.run('groupFor(sites[0])'),'sheet:France');
  const reloaded=harness(undefined,h.storage,h.tabStorage);assert.equal(reloaded.run("groups[0].name"),'France');assert.equal(reloaded.run('catalogActive()'),true);
 });
+
+test('English file selector labels replace native localized input text',()=>{
+ const h=harness();h.ctx.a=account('alice');h.run("sessions.set(a.id,a);activateAccount(a);manage()");
+ const markup=h.element('#modal-content').innerHTML;assert.match(markup,/Choose file/);assert.match(markup,/No file selected/);assert.match(markup,/type="file"[^>]+hidden/);
+ h.element('#group-catalog-file').files=[{name:'groups.json'}];h.element('#group-catalog-file').onchange();assert.equal(h.element('#group-catalog-filename').textContent,'groups.json');
+ h.element('#group-catalog-file').files=[];h.element('#group-catalog-file').onchange();assert.equal(h.element('#group-catalog-filename').textContent,'No file selected');
+});
+test('date entry uses explicit English ISO format and rejects invalid calendar dates',()=>{
+ const h=harness();h.run('chooseDates()');assert.match(h.element('#modal-content').innerHTML,/Start date \(YYYY-MM-DD\)/);
+ h.element('#date-start').value='2026-02-30';h.element('#date-end').value='2026-03-05';h.run('applyDates()');assert.match(h.element('#toast').textContent,/Choose a valid range/);
+ h.element('#date-start').value='2026-02-28';h.run('applyDates()');assert.equal(h.run('customRange.start'),'2026-02-28');
+});
+test('Google API errors use English summaries rather than localized external text',()=>{
+ const h=harness();assert.match(h.run("googleApiError(403,{message:'Zugriff verweigert'})"),/denied access/);assert.match(h.run("googleApiError(429,{})"),/request limit/);assert.match(h.run("googleApiError(403,{status:'SERVICE_DISABLED'})"),/API is disabled/);
+});

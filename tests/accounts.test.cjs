@@ -95,3 +95,29 @@ test('zero previous-period rows remain zero and out-of-range Google dates are re
 test('142 sites use one request per source for both periods and cache repeat tabs',async()=>{
  let count=0;const h=harness(async(url,options)=>{if(url.endsWith('/sites'))return{ok:true,json:async()=>({siteEntry:Array.from({length:142},(_,i)=>({siteUrl:'https://site'+i+'.example/',permissionLevel:'siteOwner'}))})};count++;const body=JSON.parse(options.body);return{ok:true,json:async()=>({rows:[{keys:[body.endDate],clicks:1,impressions:10,position:3,ctr:.1}]})}});h.ctx.setTimeout=f=>f();h.ctx.a=account('alice');h.run('sessions.set(a.id,a);activateAccount(a)');await flush();assert.equal(count,142);assert.equal(h.run('Object.keys(data).length'),142);h.run("type='all'");await h.run('load()');assert.equal(count,142*6);assert.equal(h.run('totals(aggregate(sites)).clicks'),142*6);assert.equal(h.run('totals(aggregate(sites,true)).clicks'),0);h.run("type='web'");await h.run('load()');h.run("type='all'");await h.run('load()');assert.equal(count,142*6);
 });
+
+test('spreadsheet groups normalize domains, honor headings, PBN prefix and stop before footer',()=>{
+ const h=harness();h.run("demo=false;groups=[];assignments={};sites=[{siteUrl:'sc-domain:example.com'},{siteUrl:'https://www.example.org/path/'},{siteUrl:'https://pbn.example.net/'},{siteUrl:'https://unlisted.example.com/'},{siteUrl:'https://footer.example.com/'}]");
+ h.run("applySheetGroups([['Domain'],['France'],['https://WWW.Example.com/abc'],['Brazil'],['example.org'],['Inbox E-mail'],['footer.example.com']],[['Domain'],['World'],['example.com'],['pbn.example.net']])");
+ assert.equal(h.run("groups.find(g=>g.id===groupFor(sites[0])).name"),'France');
+ assert.equal(h.run("groups.find(g=>g.id===groupFor(sites[1])).name"),'Brazil');
+ assert.equal(h.run("groups.find(g=>g.id===groupFor(sites[2])).name"),'PBN World');
+ assert.equal(h.run("groupFor(sites[3])"),'');assert.equal(h.run("groupFor(sites[4])"),'');
+ h.run("applySheetGroups([['Domain'],['GULF'],['example.com']],[['Domain'],['World']])");
+ assert.equal(h.run("groups.find(g=>g.id===groupFor(sites[0])).name"),'GULF');assert.equal(h.run("groupFor(sites[2])"),'');
+});
+test('sheet synchronization reads only first two columns A and preserves last successful result on failure',async()=>{
+ const requests=[];let fail=false;
+ const h=harness(async(url,options)=>{requests.push([url,options.headers.Authorization]);if(url.includes('sheets.googleapis.com')){if(fail)return{ok:false,status:403};if(url.includes('batchGet'))return{ok:true,json:async()=>({valueRanges:[{values:[['Domain'],['France'],['example.com']]},{values:[['Domain'],['World']]}]})};return{ok:true,json:async()=>({sheets:[{properties:{title:'PBN',index:1}},{properties:{title:'Sheet2',index:0}},{properties:{title:'Other',index:2}}]})}}if(url.endsWith('/sites'))return{ok:true,json:async()=>({siteEntry:[{siteUrl:'sc-domain:example.com',permissionLevel:'siteOwner'}]})};return{ok:true,json:async()=>({rows:[]})}});
+ h.ctx.a=account('alice');h.run("sessions.set(a.id,a);activateAccount(a)");await flush();
+ h.run("save(workspaceKey('sheet-source'),'testSpreadsheetId123456789');refreshAccount(a)");await flush();
+ assert.equal(h.run("groups.find(g=>g.id===groupFor(sites[0])).name"),'France');
+ const request=requests.find(([url])=>url.includes('batchGet'));assert.match(decodeURIComponent(request[0]),/ranges='Sheet2'!A:A&ranges='PBN'!A:A/);assert(!request[0].includes('Other'));assert.equal(request[1],'Bearer token-alice');
+ fail=true;await h.run('refreshAccount(a)');assert.match(h.run('sheetError'),/403/);assert.equal(h.run("groups.find(g=>g.id===groupFor(sites[0])).name"),'France');
+});
+test('sheet mappings are account-specific and manual groups remain for unmatched properties',()=>{
+ const h=harness();h.ctx.a=account('alice');h.ctx.b=account('bob');
+ h.run("sessions.set(a.id,a);sessions.set(b.id,b);activateAccount(a);sites=[{siteUrl:'sc-domain:example.com'},{siteUrl:'sc-domain:other.net'}];groups=[{id:'manual',name:'Manual'}];assignments={'live:sc-domain:other.net':'manual'};applySheetGroups([['Domain'],['France'],['example.com']],[['Domain']]);");
+ assert.equal(h.run('groupFor(sites[1])'),'manual');
+ h.run('activateAccount(b)');assert.equal(h.run('Object.keys(sheetAssignments).length'),0);h.run('activateAccount(a)');assert.equal(h.run("sheetAssignments['sc-domain:example.com']"),'sheet:France');
+});
